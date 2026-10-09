@@ -9,7 +9,10 @@
             script.dataset
         );
 
-    /** @param {string} label @param {unknown} error */
+    /**
+     * @param {string} label
+     * @param {unknown} error
+     */
     function report(label, error) {
         try {
             console.error(label, error);
@@ -30,6 +33,7 @@
 
     async function initialize() {
         const runtimeModuleUrl = new URL(urls.runtimeModule, document.baseURI);
+        // eslint-disable-next-line no-unsanitized/method -- the Slides renderer writes the path from the VIR resource plan
         const loader = await import(runtimeModuleUrl.href);
         const program = await loader.createProgram({
             runtimeManifestUrl: new URL(urls.runtimeManifest, document.baseURI),

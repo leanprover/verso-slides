@@ -55,6 +55,10 @@ export default [
         languageOptions: { globals: { tippy: "writable" } },
     },
     {
+        files: ["web-lib/panel/pretty-init.js"],
+        languageOptions: { globals: { formatCompactSegments: "readonly" } },
+    },
+    {
         // pretty.js and math.js define these functions.
         files: ["web-lib/panel/panel.js", "web-lib/panel/lightbox.js"],
         languageOptions: {
@@ -64,6 +68,9 @@ export default [
                 isGoalData: "readonly",
                 renderFormat: "readonly",
                 renderGoals: "readonly",
+                formatterIsReady: "readonly",
+                showFormattingStatus: "readonly",
+                showFormattingFailure: "readonly",
                 versoRenderMath: "readonly",
             },
         },
