@@ -16,6 +16,10 @@ export default [
         ],
     },
     {
+        files: ["Tests/*.test.cjs"],
+        languageOptions: { globals: globals.node },
+    },
+    {
         files: ["web-lib/**/*.js"],
         languageOptions: {
             ecmaVersion: 2024,
