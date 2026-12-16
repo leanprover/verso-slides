@@ -28,13 +28,13 @@ class TestMathMarkup:
 
     def test_math_style_link_in_head(self, markup_doc: BeautifulSoup):
         """The page head should link KaTeX's stylesheet."""
-        links = markup_doc.select('head link[href$="katex.min.css"]')
+        links = markup_doc.select('head link[href$="katex/katex.css"]')
         assert len(links) == 1, f"expected one KaTeX stylesheet link, got {len(links)}"
 
     def test_math_script_tags_present(self, markup_doc: BeautifulSoup):
         """The page body should load KaTeX and our math.js renderer."""
         scripts = [s.get("src", "") for s in markup_doc.select("script[src]")]
-        assert any(s.endswith("katex/dist/katex.min.js") for s in scripts), (
+        assert any(s.endswith("katex/katex.js") for s in scripts), (
             f"KaTeX JS not loaded, scripts: {scripts}"
         )
         assert any(s.endswith("lib/math.js") for s in scripts), (
@@ -83,10 +83,10 @@ class TestMathAssets:
         assert "code.math.display" in body, "math.js should select display math"
 
     def test_katex_assets_written(self, site_dir):
-        """Vendored KaTeX CSS, JS, and fonts should be written alongside the output."""
-        lib = site_dir / "markup" / "lib" / "katex" / "dist"
-        assert (lib / "katex.min.css").exists(), "katex.min.css missing"
-        assert (lib / "katex.min.js").exists(), "katex.min.js missing"
+        """KaTeX CSS, JS, and fonts should be written alongside the output."""
+        lib = site_dir / "markup" / "lib" / "katex"
+        assert (lib / "katex.css").exists(), "katex.css missing"
+        assert (lib / "katex.js").exists(), "katex.js missing"
         fonts = list((lib / "fonts").iterdir())
         assert len(fonts) > 0, "expected at least one KaTeX font file"
 
