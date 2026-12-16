@@ -34,6 +34,12 @@ over HTTP:
 python3 -m http.server -d _slides
 ```
 
+The executable copies KaTeX from Verso's data directory, which it
+finds through `LEAN_PATH`. Lake sets `LEAN_PATH` for `lake exe`. To
+run the compiled executable outside of Lake, set `VERSO_DATA_DIR` to
+the `verso-data` directory in Verso's Lean library directory
+(`.lake/packages/verso/.lake/build/lib/lean/verso-data`).
+
 ## Writing a Presentation
 
 A presentation is a Verso document declared with the `Slides` genre.

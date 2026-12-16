@@ -10,7 +10,6 @@ Author: David Thrane Christiansen
   triggers a rebuild when any file under `vendor/` changes.
 -/
 module
-public import Verso.Output.Html.KaTeX
 public import VersoManual.Html.CssFile
 public meta import VersoUtil.BinFiles
 public import VersoUtil.BinFiles.Z85
@@ -158,10 +157,6 @@ public def rewriteGoogleFontImports (css : String) : String := Id.run do
 public def notesJs := include_str "vendor/reveal.js/plugin/notes/notes.js"
 public def highlightJs := include_str "vendor/reveal.js/plugin/highlight/highlight.js"
 public def monokaiCss := include_str "vendor/reveal.js/plugin/highlight/monokai.css"
-
-public def katexCss := Verso.Output.Html.katex.css
-public def katexJs := Verso.Output.Html.katex.js
-public def katexFonts := Verso.Output.Html.katexFonts
 
 end VersoSlides.Vendor
 

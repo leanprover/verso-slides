@@ -10,6 +10,7 @@ public import VersoSlides.SlideCode.Render
 public import VersoSlides.SlideCode.Export
 public import Verso.Doc.Html
 import Verso.Code.Highlighted.WebAssets
+import Verso.Output.Html.KaTeX
 import Illuminate.Animation.Render
 
 set_option doc.verso true
@@ -495,7 +496,7 @@ def renderFullHtml (config : Config) (title : String) (slidesBody : Html) (custo
       <link rel="stylesheet" href={s!"{libPrefix}/diagram.css"} />
       <link rel="stylesheet" href={s!"{libPrefix}/illuminate-anim.css"} />
       <link rel="stylesheet" href={s!"{libPrefix}/table.css"} />
-      <link rel="stylesheet" href={s!"{libPrefix}/katex/dist/katex.min.css"} />
+      <link rel="stylesheet" href={s!"{libPrefix}/katex/katex.css"} />
       {customCss.map fun css => html%{<style>{Html.raw css}</style>}}
       {config.extraHead}
     </head>
@@ -508,7 +509,7 @@ def renderFullHtml (config : Config) (title : String) (slidesBody : Html) (custo
       <script src={s!"{revealBase}/dist/reveal.js"}></script>
       <script src={s!"{revealBase}/plugin/notes/notes.js"}></script>
       <script src={s!"{revealBase}/plugin/highlight/highlight.js"}></script>
-      <script src={s!"{libPrefix}/katex/dist/katex.min.js"}></script>
+      <script src={s!"{libPrefix}/katex/katex.js"}></script>
       {mathPreludeScripts}
       <script src={s!"{libPrefix}/math.js"}></script>
       {extraJsScripts}
@@ -559,14 +560,7 @@ def writeVendoredAssets (outputDir : System.FilePath) (theme : Theme) : IO Unit 
   writeFileWithDirs (revealDir / "plugin" / "notes" / "notes.js") Vendor.notesJs
   writeFileWithDirs (revealDir / "plugin" / "highlight" / "highlight.js") Vendor.highlightJs
   -- KaTeX
-  let katexDist := libDir / "katex" / "dist"
-  writeFileWithDirs (katexDist / "katex.min.css") Vendor.katexCss
-  writeFileWithDirs (katexDist / "katex.min.js") Vendor.katexJs
-  let fontsDir := katexDist / "fonts"
-  if !(← fontsDir.pathExists) then IO.FS.createDirAll fontsDir
-  for (name, data) in Vendor.katexFonts do
-    let fileName := System.FilePath.fileName name |>.getD name
-    IO.FS.writeBinFile (fontsDir / fileName) data
+  Verso.Output.Html.writeKaTeX (libDir / "katex")
   -- Verso highlighting CSS/JS
   writeFileWithDirs (libDir / "highlighting.css") highlightingStyle
   writeFileWithDirs (libDir / "tippy-border.css") Verso.Code.Highlighted.WebAssets.tippy.border.css
