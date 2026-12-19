@@ -37,7 +37,7 @@ jobs:
 
             # The Lean build fetches the Illuminate package, and web-lib/animate/jsconfig.json
             # includes its anim_core.js and anim_data.d.ts from .lake/packages.
-            - uses: actions/setup-node@v7.1.0
+            - uses: actions/setup-node@v7.2.0
               with:
                   node-version: "lts/*"
                   cache: npm
