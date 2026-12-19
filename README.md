@@ -40,6 +40,13 @@ run the compiled executable outside of Lake, set `VERSO_DATA_DIR` to
 the `verso-data` directory in Verso's Lean library directory
 (`.lake/packages/verso/.lake/build/lib/lean/verso-data`).
 
+Goal states and type signatures use Lean's pretty printer, running in
+the browser through [VIR](https://github.com/leanprover/lean-vir).
+Lake downloads the runtime and bundles it with the slides.
+
+For a deck in a separate Lake project, see the
+[example presentation](examples/default-deck).
+
 ## Writing a Presentation
 
 A presentation is a Verso document declared with the `Slides` genre.
@@ -1040,6 +1047,21 @@ plan before touching the filesystem:
   asset both claiming `theme.css`), `slidesMain` raises an
   `IO.userError` and writes nothing. The error names the offending
   filename and both sources so the conflict is easy to fix.
+
+## Testing
+
+`lake test` runs the Lean, JavaScript, and browser tests. It requires
+Node.js and `uv`. Use `lake test -- --no-playwright` to skip the
+browser tests.
+
+To run just the formatter UI tests:
+
+```sh
+lake exe test-fixtures-build
+uv run --project browser-tests pytest \
+  browser-tests/test_vir_prettym_*.py \
+  browser-tests/test_panel.py browser-tests/test_lightbox.py -v
+```
 
 ## Import Maintenance
 
