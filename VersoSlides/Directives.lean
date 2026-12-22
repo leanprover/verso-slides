@@ -445,11 +445,12 @@ public meta def image : RoleExpanderOf ImageArgs
 /--
 Intercepts the Markdown-like `![alt](url)` syntax and warns that the `{image}` role should be used
 instead, since it supports width, height, and class, and uses local path resolution. Controlled by
-the `verso.slides.warnOnImage` option. After warning, delegates to the default handler.
+the `verso.slides.warnOnImage` option. After warning, it expands the image with Verso's default
+image expander.
 -/
 @[inline_expander Lean.Doc.Parser.Inline.image]
 public meta def warnOnMarkdownImage : InlineExpander
-  | .image { alt, target := .url (url := url) .., .. } => do
+  | view@(.image { alt, target := .url (url := url) .., .. }) => do
     if (← getOptions).getBool `verso.slides.warnOnImage true then
       let suggestion := "{image " ++ url.getVersoLinkUrl.quote ++ "}[" ++ alt.getVersoImageAlt ++ "]"
       let msg := m!"This image syntax is missing features that are useful for slides, such as width and height."
@@ -458,7 +459,7 @@ public meta def warnOnMarkdownImage : InlineExpander
          m!"It supports width, height, and CSS class, and it copies images to the output directory.").hint
         #[{ suggestion := .string suggestion }]
       logWarningAt alt (msg ++ h)
-    throwUnsupportedSyntax
+    Lean.Doc.Parser.Inline.image.expand view
   | _ => throwUnsupportedSyntax
 
 /-- Arguments for the `:::table` directive. All features are off by default. -/
