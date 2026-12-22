@@ -180,7 +180,7 @@ def leanModule : CodeBlockExpanderOf ModuleConfig
     let hl := dropBlanks hl
 
     if let some name := name then
-      Verso.Genre.Manual.InlineLean.saveOutputs name.getId (msgs.toList.map (·.2))
+      Verso.Stem.InlineLean.saveOutputs name.getId (msgs.toList.map (·.2))
 
     let hasError := msgs.any fun m => m.2.severity == .error
 
@@ -407,7 +407,7 @@ def leanModules : DirectiveExpanderOf ModulesConfig
         allHl := allHl ++ hl
 
         if let some name := modConfig.name then
-          Verso.Genre.Manual.InlineLean.saveOutputs name.getId <| msgs.toList.map (·.2)
+          Verso.Stem.InlineLean.saveOutputs name.getId <| msgs.toList.map (·.2)
 
         hasError := hasError || msgs.any fun m => m.2.severity == .error
 

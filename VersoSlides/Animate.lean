@@ -15,13 +15,13 @@ public import Verso.Doc.Elab.Monad
 import Illuminate.Animation.Widget
 public import Illuminate.Animation.Types
 public import Illuminate.Backend.SVG
-meta import VersoManual.InlineLean.Scopes
+meta import VersoStem.InlineLean.Scopes
 meta import Verso.WithoutAsync
 
 open Verso ArgParse Doc Elab
 open Lean Elab
 open Verso.SyntaxUtils (parserInputString)
-open Verso.Genre.Manual.InlineLean.Scopes (runWithOpenDecls runWithVariables)
+open Verso.Stem.InlineLean.Scopes (runWithOpenDecls runWithVariables)
 open Verso (withoutAsync)
 open Lean.Doc (VersoCodeBlock)
 

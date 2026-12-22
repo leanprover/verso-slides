@@ -12,14 +12,14 @@ meta import VersoSlides.Basic -- shake: keep
 public import Verso.Doc.Elab.Monad
 import Illuminate.Widget
 meta import Illuminate.Widget
-meta import VersoManual.InlineLean.Scopes
+meta import VersoStem.InlineLean.Scopes
 meta import Verso.WithoutAsync
 public meta import Verso.Doc.Elab.Monad
 
 open Verso ArgParse Doc Elab
 open Lean Elab
 open Verso.SyntaxUtils (parserInputString)
-open Verso.Genre.Manual.InlineLean.Scopes (runWithOpenDecls runWithVariables)
+open Verso.Stem.InlineLean.Scopes (runWithOpenDecls runWithVariables)
 open Verso (withoutAsync)
 open Lean.Doc (VersoCodeBlock)
 

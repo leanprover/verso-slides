@@ -10,18 +10,18 @@ module
 -- quotations. These references are not currently recorded as dependencies for Shake.
 meta import VersoSlides.Basic -- shake: keep
 public meta import VersoSlides.SlideCode.Export
-public import VersoManual.InlineLean
-public meta import VersoManual.InlineLean
+public import VersoStem.InlineLean
+public meta import VersoStem.InlineLean
 
 open Lean Elab
 open Verso Doc Elab
-open Verso.Genre.Manual.InlineLean (LeanBlockConfig LeanInlineConfig)
+open Verso.Stem.InlineLean (LeanBlockConfig LeanInlineConfig)
 open SubVerso.Highlighting (Highlighted hlToExport highlight highlightIncludingUnparsed highlightMessage)
 open Verso.SyntaxUtils (strLitInputContext parseStrLitAsCategory)
-open Verso.Genre.Manual.InlineLean (reportMessages firstToken? saveOutputs)
-open Verso.Genre.Manual.InlineLean.Scopes (getScopes setScopes runWithOpenDecls runWithVariables)
+open Verso.Stem.InlineLean (reportMessages firstToken? saveOutputs)
+open Verso.Stem.InlineLean.Scopes (getScopes setScopes runWithOpenDecls runWithVariables)
 open Verso (withoutAsync)
-open Verso.Genre.Manual (warnLongLines)
+open Verso.Stem (warnLongLines)
 open Lean.Doc (CodeView RoleView)
 
 public register_option verso.slides.panel : Bool := {
@@ -136,7 +136,7 @@ private def abbrevFirstLine (width : Nat) (str : String) : String :=
   if short.toSlice == str then short else short ++ "…"
 
 /--
-Fork of `Verso.Genre.Manual.InlineLean.elabCommands` that passes `collectFormat := true`
+Fork of `Verso.Stem.InlineLean.elabCommands` that passes `collectFormat := true`
 to `highlightIncludingUnparsed`, enabling format data collection for reflowable rendering.
 -/
 def elabCommandsWithFormat [Literal k] (config : LeanBlockConfig) (str : TSyntax k)
