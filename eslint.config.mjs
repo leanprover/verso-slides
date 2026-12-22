@@ -16,6 +16,10 @@ export default [
         ],
     },
     {
+        files: ["Tests/*.test.cjs"],
+        languageOptions: { globals: globals.node },
+    },
+    {
         files: ["web-lib/**/*.js"],
         languageOptions: {
             ecmaVersion: 2024,
@@ -55,6 +59,10 @@ export default [
         languageOptions: { globals: { tippy: "writable" } },
     },
     {
+        files: ["web-lib/panel/pretty-init.js"],
+        languageOptions: { globals: { formatCompactSegments: "readonly" } },
+    },
+    {
         // pretty.js and math.js define these functions.
         files: ["web-lib/panel/panel.js", "web-lib/panel/lightbox.js"],
         languageOptions: {
@@ -64,6 +72,9 @@ export default [
                 isGoalData: "readonly",
                 renderFormat: "readonly",
                 renderGoals: "readonly",
+                formatterIsReady: "readonly",
+                showFormattingStatus: "readonly",
+                showFormattingFailure: "readonly",
                 versoRenderMath: "readonly",
             },
         },

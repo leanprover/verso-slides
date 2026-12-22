@@ -1,54 +1,44 @@
 // @ts-check
-// pretty.js: layout of Lean pretty-printer output for the info panel and the lightbox.
+// pretty.js — Browser adapter around Lean's Std.Format.prettyM.
 //
-// The core is a direct port of Lean 4's Std.Format pretty printer
-// (Init/Data/Format/Basic.lean). It lays out a serialized Std.Format tree at a
-// given pixel width, measuring text in the DOM, and emits HTML carrying the
-// token annotations.
+// Lean owns layout, executed by VIR. This is the shared browser measurement,
+// annotation and presentation layer for panels and lightboxes.
 
 "use strict";
 
-/* exported contentWidth, isFormatData, isGoalData, renderFormat, renderGoals */
+/* exported contentWidth, formatCompactSegments, formatterIsReady, isFormatData, isGoalData, renderFormat, renderGoals, showFormattingFailure, showFormattingStatus */
+
+class PrettyFormatError extends Error {
+    /** @param {string} code */
+    constructor(code) {
+        super(`PrettyM input error: ${code}`);
+        this.name = "PrettyFormatError";
+        this.code = code;
+    }
+}
+
+/** Typed array boundary for the compact format emitted by Verso.
+ * @param {VersoVirProgram} program
+ * @param {unknown} format
+ * @param {number} width
+ * @param {number} indent
+ * @returns {PrettySegment[]}
+ */
+function formatCompactSegments(program, format, width, indent) {
+    const admitted = compactFormatToStdFormat(format);
+    return /** @type {PrettySegment[]} */ (
+        program.call("VersoSlides.VirPrettyM.formatSegments", admitted, width, indent)
+    );
+}
 
 /**
- * @typedef {{ type: "nil" }
- *   | { type: "line" }
- *   | { type: "align", force: boolean }
- *   | { type: "text", str: string }
- *   | { type: "nest", indent: number, f: FormatNode }
- *   | { type: "append", f1: FormatNode, f2: FormatNode }
- *   | { type: "group", f: FormatNode, behavior: "allOrNone" | "fill" }
- *   | { type: "tag", n: number, f: FormatNode }} FormatNode
- *
  * @typedef {{
- *   measure: (s: string) => number,
  *   spaceWidth: number,
  *   measureElWidth: (el: Element) => number,
  *   cleanup: () => void
  * }} DOMMeasurer
  *
- * @typedef {{ foundLine: boolean, foundFlattenedHardLine: boolean, space: number }} SpaceResult
- *
- * @typedef {{ type: string, fits: boolean }} Fla
- *
- * @typedef {{ f: FormatNode, indent: number, activeTags: number }} WorkItem
- *
- * @typedef {{ fla: Fla, flb: "allOrNone" | "fill", items: WorkItem[] }} WorkGroup
- *
- * @typedef {{ text: string, tags: number[] }} Segment
- *
  * @typedef {{ cssClass: string, binding?: string }} TokenAnnotation
- *
- * @typedef {{
- *   column: number,
- *   tagStack: number[],
- *   segments: Segment[],
- *   annotations: Record<string, TokenAnnotation>,
- *   pushOutput: (s: string) => void,
- *   pushNewline: (indent: number) => void,
- *   startTag: (t: number) => void,
- *   endTags: (count: number) => void
- * }} RenderContext
  *
  * @typedef {{ fmt: *, annotations: Record<string, TokenAnnotation> }} FormatData
  *
@@ -59,52 +49,68 @@
  * @typedef {{ html: string, formats: FormatData[] }} GoalsResult
  */
 
-/**
- * Deserialize a compact JSON format node into a tree.
- *
- * Wire format (from Highlighted.lean formatToJson):
- *   null            → nil
- *   "str"           → text(str)
- *   1               → line
- *   [2, bool]       → align(force)
- *   [3, int, sub]   → nest(indent, sub)
- *   [4, a, b]       → append(a, b)
- *   [5, sub]        → group(sub, allOrNone)
- *   [6, sub]        → group(sub, fill)
- *   [7, nat, sub]   → tag(nat, sub)
- * @param {*} json
- * @returns {FormatNode}
+/** Convert Verso's compact format to VIR's Std.Format representation.
+ * Preserve numeric fields for VIR to validate/marshal as Nat or Int.
+ * Slides checks its compact constructor shape; resource budgets are deferred.
+ * @param {unknown} json
+ * @returns {*}
  */
-function deserializeFormat(json) {
-    if (json === null || json === undefined) return { type: "nil" };
-    if (json === 1) return { type: "line" };
-    if (typeof json === "string") return { type: "text", str: json };
-    if (!Array.isArray(json) || json.length === 0) return { type: "nil" };
+function compactFormatToStdFormat(json) {
+    if (json === null) return { kind: "nil" };
+    if (typeof json === "string") return { kind: "text", value: json };
+    if (json === 1) return { kind: "line" };
+    if (!Array.isArray(json) || json.length === 0) {
+        throw new PrettyFormatError("invalidInput");
+    }
     switch (json[0]) {
         case 2:
-            return { type: "align", force: !!json[1] };
+            if (json.length !== 2 || typeof json[1] !== "boolean")
+                throw new PrettyFormatError("invalidInput");
+            return { kind: "align", value: !!json[1] };
         case 3:
-            return { type: "nest", indent: json[1], f: deserializeFormat(json[2]) };
-        case 4:
+            if (json.length !== 3) throw new PrettyFormatError("invalidInput");
             return {
-                type: "append",
-                f1: deserializeFormat(json[1]),
-                f2: deserializeFormat(json[2]),
+                kind: "nest",
+                fields: { indent: json[1], f: compactFormatToStdFormat(json[2]) },
+            };
+        case 4:
+            if (json.length !== 3) throw new PrettyFormatError("invalidInput");
+            return {
+                kind: "append",
+                fields: {
+                    arg1: compactFormatToStdFormat(json[1]),
+                    arg2: compactFormatToStdFormat(json[2]),
+                },
             };
         case 5:
-            return { type: "group", f: deserializeFormat(json[1]), behavior: "allOrNone" };
+            if (json.length !== 2) throw new PrettyFormatError("invalidInput");
+            return {
+                kind: "group",
+                fields: { arg1: compactFormatToStdFormat(json[1]), behavior: "allOrNone" },
+            };
         case 6:
-            return { type: "group", f: deserializeFormat(json[1]), behavior: "fill" };
+            if (json.length !== 2) throw new PrettyFormatError("invalidInput");
+            return {
+                kind: "group",
+                fields: { arg1: compactFormatToStdFormat(json[1]), behavior: "fill" },
+            };
         case 7:
-            return { type: "tag", n: json[1], f: deserializeFormat(json[2]) };
+            if (json.length !== 3) throw new PrettyFormatError("invalidInput");
+            return {
+                kind: "tag",
+                fields: {
+                    arg1: json[1],
+                    arg2: compactFormatToStdFormat(json[2]),
+                },
+            };
         default:
-            return { type: "nil" };
+            throw new PrettyFormatError("invalidInput");
     }
 }
 
 /**
- * Create a DOM-based measurer for pixel-accurate text width measurement.
- * Accounts for reveal.js CSS transform scaling.
+ * Create a DOM-based measurer for panel widths. The text itself is monospace,
+ * so one measured space converts the CSS-pixel boundary to `prettyM` columns.
  * @param {HTMLElement} panel
  * @returns {DOMMeasurer}
  */
@@ -127,414 +133,46 @@ function createDOMMeasurer(panel) {
         scale = panel.getBoundingClientRect().width / clientW;
     }
 
-    /** @type {Record<string, number>} */
-    const cache = {};
-    /**
-     * @param {string} s
-     * @returns {number}
-     */
-    function measure(s) {
-        const cached = cache[s];
-        if (cached !== undefined) return cached;
-        probe.textContent = s;
-        const w = probe.getBoundingClientRect().width / scale;
-        cache[s] = w;
-        return w;
-    }
-    const spaceWidth = measure(" ");
+    probe.textContent = " ";
+    const spaceWidth = probe.getBoundingClientRect().width / scale;
     return {
-        measure: measure,
         spaceWidth: spaceWidth,
         measureElWidth: function (el) {
             return el.getBoundingClientRect().width / scale;
         },
         cleanup: function () {
-            panel.removeChild(container);
+            container.remove();
         },
     };
 }
 
 /**
- * Constructs a SpaceResult with the given values, defaulting to false/0.
- * @param {boolean} [foundLine]
- * @param {boolean} [foundFlattenedHardLine]
- * @param {number} [space]
- * @returns {SpaceResult}
- */
-function spaceResult(foundLine, foundFlattenedHardLine, space) {
-    return {
-        foundLine: foundLine || false,
-        foundFlattenedHardLine: foundFlattenedHardLine || false,
-        space: space || 0,
-    };
-}
-
-/**
- * @param {number} w
- * @param {SpaceResult} r1
- * @param {(w2: number) => SpaceResult} r2fn
- * @returns {SpaceResult}
- */
-function merge(w, r1, r2fn) {
-    if (r1.space > w || r1.foundLine) return r1;
-    const r2 = r2fn(w - r1.space);
-    return {
-        foundLine: r2.foundLine,
-        foundFlattenedHardLine: r2.foundFlattenedHardLine,
-        space: r1.space + r2.space,
-    };
-}
-
-/**
- * Measures how much horizontal space a format takes (in pixels) before a line break.
- * @param {FormatNode} f
- * @param {boolean} flatten
- * @param {number} m
- * @param {number} w
- * @param {DOMMeasurer} measurer
- * @returns {SpaceResult}
- */
-function spaceUptoLine(f, flatten, m, w, measurer) {
-    switch (f.type) {
-        case "nil":
-            return spaceResult();
-        case "line":
-            return flatten ? spaceResult(false, false, measurer.spaceWidth) : spaceResult(true);
-        case "align":
-            if (flatten && !f.force) return spaceResult();
-            if (w < m) return spaceResult(false, false, Math.max(0, m - w));
-            return spaceResult(true);
-        case "text": {
-            const idx = f.str.indexOf("\n");
-            if (idx === -1) {
-                return spaceResult(false, false, measurer.measure(f.str));
-            }
-            return spaceResult(true, flatten, measurer.measure(f.str.substring(0, idx)));
-        }
-        case "append":
-            return merge(w, spaceUptoLine(f.f1, flatten, m, w, measurer), (w2) => {
-                return spaceUptoLine(f.f2, flatten, m, w2, measurer);
-            });
-        case "nest":
-            return spaceUptoLine(f.f, flatten, m - f.indent * measurer.spaceWidth, w, measurer);
-        case "group":
-            return spaceUptoLine(f.f, true, m, w, measurer);
-        case "tag":
-            return spaceUptoLine(f.f, flatten, m, w, measurer);
-        default:
-            return spaceResult();
-    }
-}
-
-/**
- * @param {Fla} fla
- * @returns {boolean}
- */
-function shouldFlatten(fla) {
-    return fla.type === "allow" && !!fla.fits;
-}
-
-/**
- * Measures space for a list of work groups. Items within each group are stored
- * in reverse order (last element = next to process), so we iterate backwards.
- * @param {WorkGroup[]} groups - groups in reverse order (last = current)
- * @param {number} col
- * @param {number} w
- * @param {DOMMeasurer} measurer
- * @returns {SpaceResult}
- */
-function spaceUptoLineGroups(groups, col, w, measurer) {
-    let result = spaceResult();
-    let remainingW = w;
-
-    for (let gi = groups.length - 1; gi >= 0; gi--) {
-        const g = /** @type {WorkGroup} */ (groups[gi]);
-        const flatten = shouldFlatten(g.fla);
-        for (let ii = g.items.length - 1; ii >= 0; ii--) {
-            const item = /** @type {WorkItem} */ (g.items[ii]);
-            const r = spaceUptoLine(
-                item.f,
-                flatten,
-                remainingW + col - item.indent,
-                remainingW,
-                measurer,
-            );
-            result = {
-                foundLine: r.foundLine,
-                foundFlattenedHardLine: result.foundFlattenedHardLine || r.foundFlattenedHardLine,
-                space: result.space + r.space,
-            };
-            if (r.space > remainingW || r.foundLine) return result;
-            remainingW -= r.space;
-        }
-    }
-    return result;
-}
-
-/**
- * Creates a new work group with a flattening decision based on available space.
- * Items and groups are in reverse order (last = next to process).
- * @param {"allOrNone" | "fill"} flb
- * @param {WorkItem[]} items - in reverse order
- * @param {WorkGroup[]} gs - in reverse order
- * @param {number} w
- * @param {RenderContext} ctx
- * @param {DOMMeasurer} measurer
- * @returns {WorkGroup[]}
- */
-function pushGroup(flb, items, gs, w, ctx, measurer) {
-    const k = ctx.column;
-    const remaining = w - k;
-    const g = { fla: { type: "allow", fits: flb === "allOrNone" }, flb: flb, items: items };
-    const r = spaceUptoLineGroups([g], k, remaining, measurer);
-    const r2 = merge(remaining, r, (w2) => {
-        return spaceUptoLineGroups(gs, k, w2, measurer);
-    });
-    const fits = !r.foundFlattenedHardLine && r2.space <= remaining;
-    gs.push({ fla: { type: "allow", fits: fits }, flb: flb, items: items });
-    return gs;
-}
-
-/**
- * Main layout engine (iterative port of Lean's `be`). Processes work groups,
- * making flattening and line-break decisions, and emits output via the render context.
- *
- * Items within each group are stored in reverse order: the last element is
- * processed next. This allows O(1) pop/push instead of O(n) slice/concat.
- * Groups are also in reverse order (last = current group).
- *
- * @param {number} w
- * @param {WorkGroup[]} groups - in reverse order (last = current)
- * @param {RenderContext} ctx
- * @param {DOMMeasurer} measurer
- */
-function be(w, groups, ctx, measurer) {
-    for (let g = groups.at(-1); g !== undefined; g = groups.at(-1)) {
-        if (g.items.length === 0) {
-            groups.pop();
-            continue;
-        }
-        // Pop current item — O(1). g.items retains the rest.
-        // Length was checked above, so pop always returns a value.
-        const i = /** @type {WorkItem} */ (g.items.pop());
-
-        switch (i.f.type) {
-            case "nil":
-                ctx.endTags(i.activeTags);
-                break;
-
-            case "tag":
-                ctx.startTag(i.f.n);
-                // Push replacement (processed next) — O(1)
-                g.items.push({ f: i.f.f, indent: i.indent, activeTags: i.activeTags + 1 });
-                break;
-
-            case "append":
-                // Push f1 last so it is processed next (before f2) — O(1) each
-                g.items.push({ f: i.f.f2, indent: i.indent, activeTags: i.activeTags });
-                g.items.push({ f: i.f.f1, indent: i.indent, activeTags: 0 });
-                break;
-
-            case "nest":
-                g.items.push({
-                    f: i.f.f,
-                    indent: i.indent + i.f.indent * measurer.spaceWidth,
-                    activeTags: i.activeTags,
-                });
-                break;
-
-            case "text": {
-                const s = i.f.str;
-                const nlIdx = s.indexOf("\n");
-                if (nlIdx === -1) {
-                    ctx.pushOutput(s);
-                    ctx.endTags(i.activeTags);
-                } else {
-                    ctx.pushOutput(s.substring(0, nlIdx));
-                    ctx.pushNewline(Math.max(0, i.indent));
-                    /** @type {WorkItem} */
-                    const newTextItem = {
-                        f: { type: "text", str: s.substring(nlIdx + 1) },
-                        indent: i.indent,
-                        activeTags: i.activeTags,
-                    };
-                    // After hard line break, re-evaluate flattening
-                    if (g.fla.type === "disallow") {
-                        g.items.push(newTextItem);
-                    } else {
-                        // Remaining items stay in g.items; add newTextItem
-                        g.items.push(newTextItem);
-                        // Steal items from current group, pop it, create new group
-                        const remainingItems = g.items;
-                        groups.pop();
-                        groups = pushGroup(g.flb, remainingItems, groups, w, ctx, measurer);
-                    }
-                }
-                break;
-            }
-
-            case "line":
-                if (g.flb === "allOrNone") {
-                    if (shouldFlatten(g.fla)) {
-                        ctx.pushOutput(" ");
-                    } else {
-                        ctx.pushNewline(Math.max(0, i.indent));
-                    }
-                    ctx.endTags(i.activeTags);
-                } else {
-                    // fill behavior
-                    if (shouldFlatten(g.fla)) {
-                        // Try to fit next item too — need a copy since pushGroup mutates
-                        const savedItems = g.items.slice();
-                        const savedGroups = groups.slice(0, groups.length - 1);
-                        const tryGs = pushGroup(
-                            "fill",
-                            savedItems,
-                            savedGroups,
-                            w - measurer.spaceWidth,
-                            ctx,
-                            measurer,
-                        );
-                        // pushGroup always pushes a group, so tryGs is not empty
-                        const nextG = /** @type {WorkGroup} */ (tryGs.at(-1));
-                        if (shouldFlatten(nextG.fla)) {
-                            ctx.pushOutput(" ");
-                            ctx.endTags(i.activeTags);
-                            groups = tryGs;
-                        } else {
-                            // Break: use original items
-                            ctx.pushNewline(Math.max(0, i.indent));
-                            ctx.endTags(i.activeTags);
-                            const breakItems = g.items;
-                            groups.pop();
-                            groups = pushGroup("fill", breakItems, groups, w, ctx, measurer);
-                        }
-                    } else {
-                        ctx.pushNewline(Math.max(0, i.indent));
-                        ctx.endTags(i.activeTags);
-                        const breakItems2 = g.items;
-                        groups.pop();
-                        groups = pushGroup("fill", breakItems2, groups, w, ctx, measurer);
-                    }
-                }
-                break;
-
-            case "align":
-                if (shouldFlatten(g.fla) && !i.f.force) {
-                    ctx.endTags(i.activeTags);
-                } else {
-                    const k = ctx.column;
-                    if (k < i.indent) {
-                        const pad = Math.max(0, i.indent - k);
-                        ctx.pushOutput(" ".repeat(Math.round(pad / measurer.spaceWidth)));
-                    } else {
-                        ctx.pushNewline(Math.max(0, i.indent));
-                    }
-                    ctx.endTags(i.activeTags);
-                }
-                break;
-
-            case "group":
-                if (shouldFlatten(g.fla)) {
-                    // flatten(group f) = flatten f
-                    g.items.push({ f: i.f.f, indent: i.indent, activeTags: i.activeTags });
-                } else {
-                    const groupItem = { f: i.f.f, indent: i.indent, activeTags: i.activeTags };
-                    groups = pushGroup(i.f.behavior, [groupItem], groups, w, ctx, measurer);
-                }
-                break;
-
-            default:
-                // Unknown format node, skip
-                ctx.endTags(i.activeTags);
-                break;
-        }
-    }
-}
-
-/**
- * Entry point: pretty-prints a format tree at a given pixel width.
- * @param {FormatNode} f
- * @param {number} w
- * @param {number} indent
- * @param {RenderContext} ctx
- * @param {DOMMeasurer} measurer
- */
-function prettyM(f, w, indent, ctx, measurer) {
-    indent = indent || 0;
-    be(
-        w,
-        [
-            {
-                flb: "allOrNone",
-                fla: { type: "disallow", fits: false },
-                items: [{ f: f, indent: indent, activeTags: 0 }],
-            },
-        ],
-        ctx,
-        measurer,
-    );
-}
-
-/**
- * Creates a rendering context that collects tagged output segments.
+ * Render a compact format through Lean's `Std.Format.prettyM`, then feed the
+ * result back into the existing JavaScript annotation/HTML stage.
+ * @param {*} fmtJson
  * @param {Record<string, TokenAnnotation>} annotations
+ * @param {number} pixelWidth
  * @param {DOMMeasurer} measurer
- * @returns {RenderContext}
- */
-function makeRenderContext(annotations, measurer) {
-    return {
-        column: 0,
-        tagStack: [],
-        segments: [], // Array of { text, tags }
-        annotations: annotations || {},
-
-        pushOutput: function (s) {
-            if (s.length === 0) return;
-            this.segments.push({ text: s, tags: this.tagStack.slice() });
-            this.column += measurer.measure(s);
-        },
-
-        pushNewline: function (indent) {
-            this.segments.push({ text: "\n", tags: [] });
-            if (indent > 0) {
-                const spaces = Math.round(indent / measurer.spaceWidth);
-                if (spaces > 0) {
-                    this.segments.push({ text: " ".repeat(spaces), tags: [] });
-                }
-            }
-            this.column = indent;
-        },
-
-        startTag: function (t) {
-            this.tagStack.push(t);
-        },
-
-        endTags: function (count) {
-            for (let j = 0; j < count; j++) {
-                this.tagStack.pop();
-            }
-        },
-    };
-}
-
-/**
- * Render a format tree to HTML at a given pixel width.
- * @param {*} fmtJson  - compact array format from Highlighted.lean
- * @param {Record<string, TokenAnnotation>} annotations - tag index → { cssClass, binding }
- * @param {number} pixelWidth - target width in pixels
- * @param {DOMMeasurer} measurer
- * @returns {string} HTML string
+ * @returns {string}
  */
 function formatToHtml(fmtJson, annotations, pixelWidth, measurer) {
-    const fmt = deserializeFormat(fmtJson);
-    const ctx = makeRenderContext(annotations, measurer);
-    prettyM(fmt, pixelWidth, 0, ctx, measurer);
-    return segmentsToHtml(ctx.segments, annotations);
+    const spaceWidth = measurer.spaceWidth;
+    if (
+        !Number.isFinite(spaceWidth) ||
+        spaceWidth <= 0 ||
+        !Number.isFinite(pixelWidth) ||
+        pixelWidth < 0
+    )
+        throw new PrettyFormatError("measurement");
+    const formatter = window.versoVirFormatSegments;
+    if (!formatter) throw new Error("Lean formatting is not ready");
+    const columns = Math.max(1, Math.floor(pixelWidth / spaceWidth));
+    const segments = formatter(fmtJson, columns, 0);
+    return segmentsToHtml(segments, annotations || {});
 }
 
 /**
- * @param {Segment[]} segments
+ * @param {PrettySegment[]} segments
  * @param {Record<string, TokenAnnotation>} annotations
  * @returns {string}
  */
@@ -580,10 +218,6 @@ function escapeHtml(s) {
 
 /**
  * Build structural goal HTML with empty .reflowed placeholders.
- * Returns { html, formats } where formats is an array of { fmt, annotations }
- * indexed by data-fmt-idx attributes on the .reflowed spans.
- * Caller inserts html into the DOM, measures .type cell widths, then calls
- * fillReflowedSpans to format expressions at measured widths.
  * @param {GoalData[]} goalsJson
  * @returns {GoalsResult}
  */
@@ -598,7 +232,6 @@ function goalsToHtml(goalsJson) {
             goalParts.push(`<span class="goal-name">${escapeHtml(goal.name)}</span>`);
         }
 
-        // Hypotheses
         if (goal.hypotheses.length > 0) {
             const hypParts = [];
             for (const hyp of goal.hypotheses) {
@@ -621,7 +254,6 @@ function goalsToHtml(goalsJson) {
             goalParts.push(`<span class="hypotheses">${hypParts.join("")}</span>`);
         }
 
-        // Conclusion
         const vdash = escapeHtml(goal.goalPrefix);
         let conclHtml;
         if (goal.ppConclusion) {
@@ -659,6 +291,40 @@ function fillReflowedSpans(container, formats, measurer) {
         // eslint-disable-next-line no-unsanitized/property -- formatToHtml escapes all text
         span.innerHTML = formatToHtml(entry.fmt, entry.annotations, width, measurer);
     }
+}
+
+function formatterIsReady() {
+    return window.versoVirState === "ready";
+}
+
+/** @param {HTMLElement} container */
+function showFormattingStatus(container) {
+    const message = document.createElement("p");
+    message.className = "vir-panel-status";
+    message.setAttribute("role", "status");
+    message.textContent =
+        window.versoVirState === "loading"
+            ? "Loading Lean formatting…"
+            : "Lean formatting is unavailable.";
+    container.appendChild(message);
+}
+
+/**
+ * @param {HTMLElement} container
+ * @param {unknown} error
+ */
+function showFormattingFailure(container, error) {
+    try {
+        console.error("Lean expression formatting failed", error);
+    } catch (_) {
+        /* Best-effort sink. */
+    }
+    container.textContent = "";
+    const message = document.createElement("p");
+    message.className = "vir-panel-status";
+    message.setAttribute("role", "alert");
+    message.textContent = "This Lean expression could not be formatted.";
+    container.appendChild(message);
 }
 
 /**
