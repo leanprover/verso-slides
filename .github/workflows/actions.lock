@@ -15,13 +15,13 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'
         - 'actions/upload-pages-artifact@v5.0.0'
-        - 'leanprover/lean-action@v1.7.1'
+        - 'leanprover/lean-action@v1.8.0'
     '.github/workflows/lean_action_ci.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
         - 'actions/setup-node@v7.1.0'
         - 'astral-sh/setup-uv@v10.4.2'
-        - 'leanprover/lean-action@v1.7.1'
+        - 'leanprover/lean-action@v1.8.0'
     '.github/workflows/policy-commit-convention.yml':
         - 'actions/github-script@v9.0.0'
     '.github/workflows/policy-eslint.yml':
@@ -86,9 +86,9 @@ dependencies:
         commit: 'sha1-36300bab3f61b84e19f32b6bd26b7897f3c7e951'
         owner_id: 115962839
         repo_id: 846733598
-    'leanprover/lean-action@v1.7.1':
-        ref: 'v1.7.1'
-        commit: 'sha1-ba3fdfe5c4476c925da13bf11a005ddb47e47aee'
+    'leanprover/lean-action@v1.8.0':
+        ref: 'v1.8.0'
+        commit: 'sha1-841eaf6e2f0625d0822542fb7d8c2ebde453927c'
         owner_id: 7233018
         repo_id: 795738301
         uses:
